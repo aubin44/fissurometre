@@ -2856,8 +2856,24 @@ window.CM_UI = {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function(data) {
-      return data
-        .map(function(d) { return { x: new Date(d.createdAt), y: parseFloat(d.value) }; })
+      // openSenseMap answers either { createdAt: ISO } (old format) or
+      // { time: "2026-12-09 13:05:04+00" } (format since December 2026)
+      function when(d) {
+        var s = d.createdAt || d.time || d.timestamp;
+        if (!s) return new Date(NaN);
+        s = String(s).trim();
+        var m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/);
+        if (m) {
+          var tz = m[3] || 'Z';
+          if (/^[+-]\d{2}$/.test(tz)) tz += ':00';
+          else if (/^[+-]\d{4}$/.test(tz)) tz = tz.slice(0, 3) + ':' + tz.slice(3);
+          s = m[1] + 'T' + m[2] + tz;
+        }
+        return new Date(s);
+      }
+      return (Array.isArray(data) ? data : [])
+        .map(function(d) { return { x: when(d), y: parseFloat(d.value) }; })
+        .filter(function(p) { return isFinite(p.x.getTime()) && isFinite(p.y); })
         .sort(function(a, b) { return a.x - b.x; });
     });
   }
